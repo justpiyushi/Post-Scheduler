@@ -11,7 +11,14 @@ import { Toaster } from "react-hot-toast";
 export default function App() {
   return (
     <>
-      <Toaster position="top-right" />
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          style: { background: "var(--color-surface)", color: "var(--color-ink)", border: "1px solid var(--color-line)" },
+          success: { iconTheme: { primary: "var(--color-positive)", secondary: "var(--color-surface)" } },
+          error: { iconTheme: { primary: "var(--color-danger)", secondary: "var(--color-surface)" } },
+        }}
+      />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />

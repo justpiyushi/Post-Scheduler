@@ -20,7 +20,7 @@ export const generatePost = async (
 
     // 1. Generate text and ENFORCE JSON output
     const textResponse = await ai.models.generateContent({
-      model: "gemini-2.5-flash", // You can also upgrade this to gemini-3.5-flash if available
+      model: "gemini-3.6-flash", // You can also upgrade this to gemini-3.5-flash if available
       contents: `Generate a social media post based on this prompt: "${prompt}".
       Tone: ${tone}. Include relevant hashtags.
       The "imagePrompt" should be a highly descriptive prompt for an image generator that complements the post.`,

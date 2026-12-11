@@ -103,11 +103,11 @@ export const loginUser = async (req: Request, res: Response): Promise<void> => {
     res.status(200).json({
       message: "User Login Successful",
       user: {
-        id: user._id,
+        _id: user._id,
         email: user.email,
         name: user.name,
-        token,
       },
+      token,
     });
   } catch (error: any) {
     console.log(error);
