@@ -1,59 +1,45 @@
+import { MenuIcon } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRightIcon } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { Brand } from "../ui/Primitives";
+import Modal from "../ui/Modal";
+import ThemeToggle from "../ui/ThemeToggle";
+
+const sections = [
+  { label: "Features", href: "#features" },
+  { label: "How it works", href: "#how-it-works" },
+  { label: "Pricing", href: "#pricing" },
+];
 
 export default function Navbar() {
   const { user } = useAuth();
-
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
-    <nav className="sticky top-0 z-50 bg-white/80 backdrop-blur-lg border-b border-slate-100">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        <Link
-          to="/"
-          onClick={() => scrollTo(0, 0)}
-          className="flex items-center gap-2 "
-        >
-          <img src="/logo.svg" alt="logo" className="size-7" />
-          <span className="text-xl lg:text-2xl font-medium font-serif text-slate-800">
-            Scheduler
-          </span>
-        </Link>
-        <div className="hidden md:flex items-center gap-8 text-sm text-slate-500">
-          <a href="#features" className="hover:text-slate-900">
-            Features
-          </a>
-          <a href="#how-it-works" className="hover:text-slate-900">
-            How it works
-          </a>
-          <a href="#pricing" className="hover:text-slate-900">
-            Pricing
-          </a>
+    <header className="marketing-nav">
+      <div className="marketing-container marketing-nav-inner">
+        <Brand />
+        <nav className="hidden items-center gap-6 md:flex" aria-label="Product">
+          {sections.map(({ label, href }) => <a key={href} href={href}>{label}</a>)}
+        </nav>
+        <div className="flex items-center gap-2">
+          {!user && <Link to="/login" className="btn btn-quiet marketing-sign-in">Sign in</Link>}
+          <div className="hidden min-[480px]:block"><ThemeToggle /></div>
+          <Link to={user ? "/dashboard" : "/login"} className="btn btn-primary">{user ? "Dashboard" : "Get started"}</Link>
+          <button type="button" className="icon-button marketing-menu-trigger" aria-label="Open menu" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+            <MenuIcon size={20} aria-hidden="true" />
+          </button>
         </div>
-
-        {user ? (
-          <Link
-            to="/dashboard"
-            className="flex items-center gap-1.5 text-sm font-medium bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-full shadow-sm hover:shadow-red-200 hover:shadow-md"
-          >
-            Go to Dashboard <ArrowRightIcon className="size-3.5" />
-          </Link>
-        ) : (
-          <div className="flex items-center gap-3">
-            <Link
-              to="/login"
-              className="text-sm text-slate-600 hover:text-slate-900 hidden sm:block"
-            >
-              Sign In
-            </Link>
-            <Link
-              to="/login"
-              className="flex items-center gap-1.5 text-sm bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-full shadow-sm hover:shadow-red-200 hover:shadow-md"
-            >
-              Get Started <ArrowRightIcon className="size-3.5" />
-            </Link>
-          </div>
-        )}
       </div>
-    </nav>
+      {menuOpen && (
+        <Modal title="Explore Scheduler" onClose={() => setMenuOpen(false)}>
+          <nav aria-label="Product" className="flex flex-col items-start gap-2 p-4">
+            {sections.map(({ label, href }) => <a key={href} className="btn btn-quiet" href={href} onClick={() => setMenuOpen(false)}>{label}</a>)}
+            {!user && <Link to="/login" className="btn btn-secondary">Sign in</Link>}
+            <div className="min-[480px]:hidden"><ThemeToggle showLabel /></div>
+          </nav>
+        </Modal>
+      )}
+    </header>
   );
 }

@@ -29,7 +29,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     const storedUser = localStorage.getItem("user");
     const storedToken = localStorage.getItem("token");
 
-    if (storedUser && storedToken) {
+    if (storedUser && storedToken && storedToken !== "undefined") {
       setUser(JSON.parse(storedUser));
       setToken(storedToken);
 

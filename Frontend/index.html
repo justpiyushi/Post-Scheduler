@@ -2,12 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      (() => {
+        let savedTheme;
+        try { savedTheme = localStorage.getItem("scheduler-theme"); } catch {}
+        const systemTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = savedTheme === "light" || savedTheme === "dark" ? savedTheme : systemTheme;
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <title>Social Media Scheduler</title>
+    <meta name="theme-color" content="#201937" />
+    <meta name="description" content="Draft, schedule, and track social posts across X, LinkedIn, Facebook, and Instagram." />
+    <title>Scheduler — Social publishing workspace</title>
   </head>
   <body>
     <div id="root"></div>

@@ -1,68 +1,70 @@
-import { useState } from "react";
-import Sidebar from "./Sidebar";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { MenuIcon } from "lucide-react";
+import { ChevronRightIcon, Loader2Icon, MenuIcon } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import Sidebar from "./Sidebar";
+import Modal from "./ui/Modal";
+import ThemeToggle from "./ui/ThemeToggle";
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "Dashboard",
-  "/accounts": "Social Accounts",
-  "/schedule": "Post Scheduler",
+  "/accounts": "Accounts",
+  "/schedule": "Scheduler",
   "/ai-composer": "AI Composer",
 };
 
-const Layout = () => {
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const location = useLocation();
-  const title = pageTitles[location.pathname] || "SocialAI";
+export default function Layout() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
+  const previousPath = useRef(pathname);
+  const mainRef = useRef<HTMLElement>(null);
   const { isAuthenticated, isLoading } = useAuth();
 
+  useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    mainRef.current?.focus();
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const desktop = window.matchMedia("(min-width: 900px)");
+    const onChange = () => { if (desktop.matches) setMenuOpen(false); };
+    desktop.addEventListener("change", onChange);
+    return () => desktop.removeEventListener("change", onChange);
+  }, [menuOpen]);
+
   if (isLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-slate-50">
-        <div className="size-8 border-4 border-red-500 border-t-transparent rounded-full animate-spin " />
-      </div>
-    );
+    return <div className="grid min-h-dvh place-items-center text-brand" role="status"><Loader2Icon className="size-7 animate-spin" aria-hidden="true" /><span className="sr-only">Loading workspace</span></div>;
   }
 
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
 
   return (
-    <div className="flex h-screen bg-slate-50">
-      {/*Mobile Overlay */}
-      {isMobileMenuOpen && (
-        <div
-          className="fixed inset-0 bg-slate-900/50 z-40 md:hidden"
-          onClick={() => setIsMobileMenuOpen(false)}
-        />
+    <div className="workspace-frame">
+      <a className="btn btn-primary skip-link" href="#workspace-main">Skip to content</a>
+      <Sidebar className="desktop-rail" />
+      {menuOpen && (
+        <Modal title="Workspace navigation" className="modal-drawer" onClose={() => setMenuOpen(false)} closeLabel="Close navigation">
+          <Sidebar onNavigate={() => setMenuOpen(false)} />
+        </Modal>
       )}
-      <Sidebar isOpen={isMobileMenuOpen} setIsOpen={setIsMobileMenuOpen} />
-
-      <div className="flex flex-1 flex-col overflow-hidden">
-        {/* Top Bar */}
-        <header className="h-16 bg-white border-b border-slate-200 flex items-center px-4 md:px-8 gap-4">
-          <button
-            className="md:hidden p-2 -ml-2 text-slate-500"
-            onClick={() => setIsMobileMenuOpen(true)}
-          >
-            {" "}
-            <MenuIcon className="size-6" />
-          </button>
-          <div className="">
-            <h1 className="text-slate-900">{title}</h1>
-            <p className="text-sm text-slate-400 hidden sm:block">
-              Manage and automate your social presence
-            </p>
+      <div className="min-w-0">
+        <header className="workspace-topbar">
+          <div className="flex min-w-0 items-center gap-2 text-sm">
+            <button type="button" className="icon-button mobile-menu-trigger" aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+              <MenuIcon size={22} aria-hidden="true" />
+            </button>
+            <span className="text-muted max-[479px]:hidden">Workspace</span>
+            <ChevronRightIcon size={14} className="text-muted max-[479px]:hidden" aria-hidden="true" />
+            <span className="font-bold">{pageTitles[pathname] ?? "Scheduler"}</span>
           </div>
+          <ThemeToggle />
         </header>
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 xl:p-12">
+        <main id="workspace-main" ref={mainRef} tabIndex={-1} className="workspace-content">
           <Outlet />
         </main>
       </div>
     </div>
   );
-};
-
-export default Layout;
+}

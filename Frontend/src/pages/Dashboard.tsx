@@ -1,154 +1,201 @@
 import {
+  CalendarDaysIcon,
+  PlusIcon,
   ActivityIcon,
   CircleCheckIcon,
   ClockIcon,
+  MessageSquareIcon,
   SendIcon,
   Share2Icon,
-  TrendingUpIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import api from "../api/axios.api";
+import type { Post, SocialAccount } from "../api/models";
+import PostTable from "../components/PostTable";
+import { Badge, EmptyState, PanelHeading } from "../components/ui/Primitives";
+import { useAuth } from "../context/AuthContext";
+
+interface DashboardActivity {
+  _id: string;
+  actionType: string;
+  createdAt: string;
+  description: string;
+}
+
+interface DashboardData {
+  posts: Post[];
+  accounts: SocialAccount[];
+  activities: DashboardActivity[];
+}
+
+const activityTypes: Partial<
+  Record<string, { label: string; icon: typeof SendIcon }>
+> = {
+  POST_PUBLISHED: { label: "Published", icon: SendIcon },
+  AI_REPLY: { label: "AI reply", icon: MessageSquareIcon },
+};
 
 const Dashboard = () => {
-  const [stats, setStats] = useState({
-    scheduled: 0,
-    published: 0,
-    connectedAccounts: 0,
-  });
-
-  const [activities, setActivities] = useState<any[]>([]);
+  const { user } = useAuth();
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const request = { signal: controller.signal, timeout: 15_000 };
+    let refreshTimer: number | undefined;
+
     const fetchDashboardData = async () => {
       try {
-        const [postRes, accountRes, activityRes] = await Promise.all([
-          api.get("/api/v1/posts"),
-          api.get("/api/v1/accounts"),
-          api.get("/api/v1/activity"),
+        const [posts, accounts, activity] = await Promise.all([
+          api.get<Post[]>("/api/v1/posts", request),
+          api.get<SocialAccount[]>("/api/v1/accounts", request),
+          api.get<DashboardActivity[]>("/api/v1/activity", request),
         ]);
 
-        const posts = postRes.data;
-        const accounts = accountRes.data;
-
-        setStats({
-          scheduled: posts.filter((post: any) => post.status === "scheduled")
-            .length,
-          published: posts.filter((post: any) => post.status === "published")
-            .length,
-          connectedAccounts: accounts.filter(
-            (account: any) => account.status === "connected",
-          ).length,
+        if (controller.signal.aborted) return;
+        setData({
+          posts: posts.data,
+          accounts: accounts.data,
+          activities: activity.data,
         });
-
-        setActivities(activityRes.data);
-      } catch (error) {
-        console.error("Error fetching dashboard data", error);
+        setLoadError(false);
+      } catch {
+        if (!controller.signal.aborted) setLoadError(true);
+      } finally {
+        if (!controller.signal.aborted) {
+          refreshTimer = window.setTimeout(fetchDashboardData, 30_000);
+        }
       }
     };
 
-    fetchDashboardData();
+    void fetchDashboardData();
+    return () => {
+      controller.abort();
+      window.clearTimeout(refreshTimer);
+    };
   }, []);
 
-  const statCards = [
-    {
-      label: "Scheduled Posts",
-      value: stats.scheduled,
-      icon: ClockIcon,
-      trend: "+2 today",
-    },
-    {
-      label: "Published Posts",
-      value: stats.published,
-      icon: CircleCheckIcon,
-      trend: "All time",
-    },
-    {
-      label: "Connected Accounts",
-      value: stats.connectedAccounts,
-      icon: Share2Icon,
-      trend: "Active",
-    },
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const name = user?.name?.trim();
+  const scheduled = data?.posts.filter((post) => post.status === "scheduled") ?? [];
+  const connected = data?.accounts.filter((account) => account.status === "connected") ?? [];
+  const platforms = new Set(connected.map((account) => account.platform)).size;
+  const upcoming = [...scheduled].sort((a, b) => Date.parse(a.scheduledFor) - Date.parse(b.scheduledFor));
+  const activities = data?.activities;
+  const loading = !data && !loadError;
+
+  const postsByDate = new Map<string, number>();
+  for (const post of scheduled) {
+    const day = new Date(post.scheduledFor).toDateString();
+    postsByDate.set(day, (postsByDate.get(day) ?? 0) + 1);
+  }
+
+  const week = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(now);
+    date.setDate(date.getDate() + index);
+    return {
+      date,
+      label: index === 0 ? "Today" : date.toLocaleDateString(undefined, { weekday: "short" }),
+      count: postsByDate.get(date.toDateString()) ?? 0,
+    };
+  });
+  const maxDay = Math.max(1, ...week.map(({ count }) => count));
+  const weekTotal = week.reduce((sum, { count }) => sum + count, 0);
+  const cards = [
+    { label: "Scheduled posts", value: scheduled.length, detail: week[0].count + " due today", icon: ClockIcon, tone: "" },
+    { label: "Published posts", value: data?.posts.filter((post) => post.status === "published").length, icon: CircleCheckIcon, tone: "success" },
+    { label: "Connected accounts", value: connected.length, detail: platforms + (platforms === 1 ? " platform" : " platforms"), icon: Share2Icon, tone: "warm" },
   ];
 
   return (
-    <div className="space-y-8">
-      {/* Welcome bar */}
-      <div>
-        <h2 className="text-2xl text-slate-900">Good morning! 👋</h2>
-        <p className="text-slate-500 text-sm mt-0.5">
-          Here's what's happening with your social accounts today
-        </p>
-      </div>
+    <div className="space-y-4">
+      <section className="dashboard-welcome">
+        <div className="dashboard-orbits" aria-hidden="true"><span /><span /><span /><span /><span /></div>
+        <div className="min-w-0">
+          <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
+            <CalendarDaysIcon size={16} aria-hidden="true" />
+            {now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+          </p>
+          <h1>{greeting}{name ? ", " + name : ""}.</h1>
+          <p className="mt-2 text-sm">Keep track of what’s scheduled and what’s already live.</p>
+        </div>
+        <Link to="/schedule" className="btn btn-primary"><PlusIcon size={17} aria-hidden="true" /> Schedule a post</Link>
+      </section>
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {statCards.map((card) => (
-          <div
-            className="bg-white hover:bg-red-50 relative border border-slate-200 rounded-2xl p-5 hover:border-red-200 transition-all"
-            key={card.label}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <div className="text-3xl font-medium text-slate-800 tabular-nums">
-                {card.value}
-              </div>
-              <div className="text-xs absolute right-4 top-4 text-red-500 flex items-center gap-1">
-                <TrendingUpIcon className="size-3" />
-                {card.trend}
-              </div>
+      {loadError && (
+        <p role="alert" className="notice">
+          {data ? "Couldn’t refresh the dashboard. Showing the last loaded data." : "Couldn’t load the dashboard. Retrying shortly."}
+        </p>
+      )}
+
+      <div className="grid gap-3 min-[620px]:grid-cols-3">
+        {cards.map(({ label, value, detail, icon: Icon, tone }) => (
+          <section className="panel metric-card" key={label}>
+            <div className="metric-label mb-3 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-muted">{label}</h2>
+              <span className={`icon-tile ${tone}`}><Icon size={18} aria-hidden="true" /></span>
             </div>
-            <p className="text-sm text-slate-500 mt-1">{card.label}</p>
-          </div>
+            <div className="metric-reading flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="metric-value">{data ? value : "—"}</span>
+              {data && detail && <span className="text-xs font-semibold text-muted">{detail}</span>}
+            </div>
+          </section>
         ))}
       </div>
 
-      {/* Activity Feed */}
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <h2 className="text-slate-900">Recent Activity</h2>
-          <span className="text-sm text-slate-400">
-            {activities.length} events
-          </span>
-        </div>
-
-        {activities.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 px-16">
-            <div className="size-12 bg-slate-100 rounded-xl flex items-center justify-center mb-3">
-              <ActivityIcon className="size-6 text-slate-400" />
-            </div>
-            <p className="text-slate-500">No activity yet</p>
-            <p className="text-slate-400 text-sm mt-1">
-              Connect accounts and schedule posts to see events here
-            </p>
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-50">
-            {activities.map((activity) => (
-              <div
-                className="flex items-start gap-4 px-6 py-4 hover:bg-slate-50/50 transition-colors"
-                key={activity._id}
-              >
-                <div className="size-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 bg-zinc-100 text-zinc-600">
-                  <SendIcon className="size-4" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-600">
-                      Published
+      <div className="dashboard-split">
+        <section className="panel">
+          <PanelHeading title="Publishing schedule" description="Scheduled posts over the next seven days" action={data && <Badge tone="accent">{weekTotal} {weekTotal === 1 ? "post" : "posts"}</Badge>} />
+          {data ? (
+            <>
+              <ul className="chart-grid" role="list" aria-label="Scheduled posts by day">
+                {week.map(({ date, label, count }) => (
+                  <li key={date.toDateString()} className="chart-cell">
+                    <span className="sr-only">{date.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}: {count} {count === 1 ? "post" : "posts"}</span>
+                    <span className="tabular-nums font-bold" aria-hidden="true">{count}</span>
+                    <span className="chart-track" aria-hidden="true">
+                      <span className="chart-bar" data-empty={count === 0} style={{ height: (count / maxDay * 100) + "%" }} />
                     </span>
-                    <span className="text-xs text-slate-400 shrink-0">
-                      {new Date(activity.createdAt).toLocaleString()}
-                    </span>
-                  </div>
+                    <span className={label === "Today" ? "font-bold text-brand" : "text-muted"} aria-hidden="true">{label}</span>
+                  </li>
+                ))}
+              </ul>
+              {weekTotal ? <p className="chart-key">Scheduled posts</p> : <p className="px-5 pb-4 text-xs text-muted">Nothing scheduled for the next seven days.</p>}
+            </>
+          ) : <p role="status" className="px-5 py-7 text-sm text-muted">{loading ? "Loading schedule…" : "Schedule is temporarily unavailable."}</p>}
+        </section>
 
-                  <p className="text-sm text-slate-600">
-                    {activity.description}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <section className="panel">
+          <PanelHeading title="Recent activity" description="Updates from your workspace" action={activities && <Badge>{activities.length} {activities.length === 1 ? "event" : "events"}</Badge>} />
+          {!activities ? (
+            <p role="status" className="px-5 py-7 text-sm text-muted">{loading ? "Loading activity…" : "Activity is temporarily unavailable."}</p>
+          ) : activities.length === 0 ? (
+            <EmptyState icon={ActivityIcon} title="No activity yet" description="Publishing updates will show up here." />
+          ) : (
+            <ul className="activity-feed divide-y divide-line" tabIndex={0} aria-label="Recent activity events">
+              {activities.map((activity) => {
+                const { label, icon: Icon } = activityTypes[activity.actionType] ?? { label: "Activity", icon: ActivityIcon };
+                return (
+                  <li key={activity._id} className="flex items-start gap-3 px-5 py-3">
+                    <span className={`icon-tile ${activity.actionType === "POST_PUBLISHED" ? "success" : ""}`}><Icon size={16} aria-hidden="true" /></span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold">{label}</p>
+                      <p className="wrap-anywhere text-sm text-muted">{activity.description}</p>
+                      <time dateTime={activity.createdAt} className="text-xs text-muted">{new Date(activity.createdAt).toLocaleString()}</time>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       </div>
+
+      <PostTable posts={upcoming.slice(0, 5)} overview loading={loading} loadError={loadError && !data} />
     </div>
   );
 };

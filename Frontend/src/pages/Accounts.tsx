@@ -1,131 +1,111 @@
+import { Link2Icon, PlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import { PLATFORMS } from "../assets/assets";
-import { PlusIcon } from "lucide-react";
 import AccountList from "../components/AccountList";
 import PlatformPickerModal from "../components/PlatformPickerModal";
-import toast from "react-hot-toast";
+import { Badge, EmptyState, PageIntro, PanelHeading } from "../components/ui/Primitives";
 import api from "../api/axios.api";
+import { errorMessage } from "../api/errorMessage";
+import type { SocialAccount } from "../api/models";
 
-const Accounts = () => {
-  const [accounts, setAccounts] = useState<any[]>([]);
+export default function Accounts() {
+  const [accounts, setAccounts] = useState<SocialAccount[]>([]);
   const [connecting, setConnecting] = useState<string | null>(null);
   const [showPlatformPicker, setShowPlatformPicker] = useState(false);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
 
-  const fetchAccounts = async (
-    isSync = false,
-    platform?: string | null,
-    successMsg?: string,
-  ) => {
+  const fetchAccounts = async (isSync = false, message?: string) => {
     try {
       if (isSync) {
-        const label = platform
-          ? platform.charAt(0).toUpperCase() + platform.slice(1)
-          : "Social Media";
-        toast.loading(`Syncing ${label} account...`, { id: "sync" });
+        toast.loading("Syncing social accounts…", { id: "sync" });
         await api.get("/api/v1/oauth/sync");
-        toast.success(successMsg || "Accounts synced!", { id: "sync" });
+        toast.success(message || "Accounts synced", { id: "sync" });
       }
-
-      const { data } = await api.get("/api/v1/accounts");
+      const { data } = await api.get<SocialAccount[]>("/api/v1/accounts");
       setAccounts(data);
-    } catch (error: any) {
-      toast.error(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Failed to load accounts",
-      );
+      setLoadState("ready");
+    } catch (error) {
+      setLoadState("error");
+      toast.error(errorMessage(error, "Couldn’t load accounts"), isSync ? { id: "sync" } : undefined);
     }
   };
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const connectedPlatform = params.get("connected");
-    const connectedUsername = params.get("username");
-    const syncNeeded = params.get("sync");
-    const errorMsg = params.get("error");
+    const controller = new AbortController();
+    const url = new URL(window.location.href);
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      const platform = url.searchParams.get("connected");
+      const username = url.searchParams.get("username");
+      const sync = url.searchParams.get("sync");
+      const error = url.searchParams.get("error");
+      if (platform || sync || error) {
+        for (const key of ["connected", "username", "sync", "error"]) url.searchParams.delete(key);
+        window.history.replaceState(window.history.state, "", url);
+      }
 
-    window.history.replaceState({}, document.title, window.location.pathname);
-
-    if (connectedPlatform) {
-      const label =
-        connectedPlatform.charAt(0).toUpperCase() + connectedPlatform.slice(1);
-
-      const handle = connectedUsername ? `(@${connectedUsername})` : "";
-
-      fetchAccounts(true, connectedPlatform, `${label}${handle} connected!`);
-    } else if (errorMsg) {
-      toast.error(`Connection failed: ${decodeURIComponent(errorMsg)}`);
-      fetchAccounts();
-    } else if (syncNeeded) {
-      fetchAccounts(true, null, "Accounts synced!");
-    } else {
-      fetchAccounts();
-    }
+      if (platform) {
+        const label = PLATFORMS.find(({ id }) => id === platform)?.name ?? platform;
+        void fetchAccounts(true, label + (username ? " (@" + username + ")" : "") + " connected");
+      } else if (error) {
+        toast.error("Connection failed: " + error);
+        void fetchAccounts();
+      } else {
+        void fetchAccounts(Boolean(sync));
+      }
+    });
+    return () => controller.abort();
   }, []);
 
-  const handleConnect = async (platformId: string) => {
-    setConnecting(platformId);
-
+  const handleConnect = async (platform: string) => {
+    setConnecting(platform);
     try {
-      const { data } = await api.get(`/api/v1/oauth/${platformId}/url`);
+      const { data } = await api.get<{ url: string }>(`/api/v1/oauth/${platform}/url`);
       window.location.href = data.url;
-    } catch (error: any) {
-      toast.error(
-        error?.response?.data?.message ||
-          error?.message ||
-          `Failed to connect ${platformId}`,
-      );
+    } catch (error) {
+      toast.error(errorMessage(error, "Couldn’t connect " + platform));
+      setConnecting(null);
     }
   };
 
   const handleDisconnect = async (accountId: string) => {
     try {
       await api.delete(`/api/v1/accounts/${accountId}`);
-      toast.success("Accounted disconnected successfully");
+      toast.success("Account disconnected");
       await fetchAccounts();
-    } catch (error: any) {
-      toast.error(
-        error?.response?.data?.message ||
-          error?.message ||
-          "Failed to disconnect",
-      );
+    } catch (error) {
+      toast.error(errorMessage(error, "Couldn’t disconnect the account"));
     }
   };
 
-  const connectedIds = accounts.map((account) => account.platform);
+  const connectedIds = [...new Set(accounts.filter(({ status }) => status === "connected").map(({ platform }) => platform))];
+  const supportedConnected = PLATFORMS.filter(({ id }) => connectedIds.includes(id)).length;
 
   return (
-    <div className="space-y-8 max-w-4xl">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm">
-        <div className="">
-          <h2 className="text-xl text-slate-900"> Connected Accounts</h2>
-          <p className="text-slate-500 text-sm mt-0.5">
-            {accounts.length} of {PLATFORMS.length} platforms connected
-          </p>
-        </div>
-        <button
-          onClick={() => setShowPlatformPicker(true)}
-          className="flex item-center gap-2 px-5 py-2.5 bg-red-500 hover:bg-red-600 text-white rounded-full font-medium transition-all w-full sm:w-auto justify-center"
-        >
-          <PlusIcon className="size-4" /> Connect Account
+    <>
+      <PageIntro title="Social accounts" description="Connect the profiles and pages you publish to." action={
+        <button type="button" className="btn btn-primary" onClick={() => setShowPlatformPicker(true)}>
+          <PlusIcon size={17} aria-hidden="true" /> Connect account
         </button>
-      </div>
-
-      {/* Platform picker modal */}
-      {showPlatformPicker && (
-        <PlatformPickerModal
-          connectedIds={connectedIds}
-          connecting={connecting}
-          onClose={() => setShowPlatformPicker(false)}
-          onConnect={handleConnect}
-        />
-      )}
-
-      {/* Connected accounts list */}
-      <AccountList accounts={accounts} onDisconnect={handleDisconnect} />
-    </div>
+      } />
+      <section className="panel overflow-hidden">
+        <PanelHeading title="Your accounts" action={loadState === "ready" && (
+          <Badge tone="accent">{supportedConnected} of {PLATFORMS.length} platforms connected</Badge>
+        )} />
+        {loadState === "error" && (
+          <div className="m-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-danger-soft p-3 text-sm text-danger">
+            <p role="alert">Couldn’t load social accounts.</p>
+            <button type="button" className="btn btn-secondary" onClick={() => void fetchAccounts()}>Retry</button>
+          </div>
+        )}
+        {accounts.length > 0 ? <AccountList accounts={accounts} onDisconnect={handleDisconnect} /> : loadState === "loading" ? (
+          <p role="status" className="p-5 text-sm text-muted">Loading accounts…</p>
+        ) : loadState === "ready" && (
+          <EmptyState icon={Link2Icon} title="No accounts connected" description="Connect a social account to start publishing from Scheduler." />
+        )}
+      </section>
+      {showPlatformPicker && <PlatformPickerModal connectedIds={connectedIds} connecting={connecting} onClose={() => setShowPlatformPicker(false)} onConnect={handleConnect} />}
+    </>
   );
-};
-
-export default Accounts;
+}
